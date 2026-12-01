@@ -93,6 +93,17 @@
     .sources { background: var(--color-background); border: 1px solid var(--color-border); border-radius: var(--radius-md); margin-top: 16px; overflow: hidden; }
     .source-heading { padding: 12px 16px; border-bottom: 1px solid var(--color-border); }
     .sources pre { padding: 16px; }
+    .json-viewer { padding: 16px 16px 16px 28px; max-height: 300px; overflow: auto; font: 12px/1.75 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; tab-size: 2; }
+    .json-viewer .json-row { margin: 0; }
+    .json-viewer summary { width: fit-content; font: inherit; }
+    .json-viewer summary:hover { background: var(--color-accent); }
+    .json-children { padding-left: 2ch; border-left: 1px solid var(--color-border); }
+    .json-row[open] > summary > .json-preview { display: none; }
+    .json-preview { color: var(--color-muted); font-style: italic; }
+    .json-key { color: #704d91; }
+    .json-string { color: #356431; }
+    .json-number { color: #235e91; }
+    .json-boolean, .json-null { color: #995119; }
     .choices { border: 0; padding: 0; margin: 20px 0 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .choices legend { font-size: 13px; font-weight: 500; margin-bottom: 12px; padding: 0; }
     .choice { --choice-color: var(--color-pass); --choice-surface: var(--color-pass-surface); display: grid; gap: 4px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 16px 12px; cursor: pointer; }

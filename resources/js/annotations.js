@@ -1,4 +1,52 @@
 (() => {
+    const token = (type, text) => {
+        const span = document.createElement('span');
+        span.className = `json-${type}`;
+        span.textContent = text;
+        return span;
+    };
+    const jsonNode = (value, prefix = [], comma = '', depth = 0) => {
+        const container = value !== null && typeof value === 'object';
+        const entries = container ? Object.entries(value) : [];
+        const array = Array.isArray(value);
+        const opening = array ? '[' : '{';
+        const closing = array ? ']' : '}';
+        const row = document.createElement(container && entries.length ? 'details' : 'div');
+        row.className = 'json-row';
+        if (!container || !entries.length) {
+            row.append(...prefix, container ? opening + closing : token(value === null ? 'null' : typeof value, JSON.stringify(value)), comma);
+            return row;
+        }
+
+        row.open = depth < 2;
+        const summary = document.createElement('summary');
+        const preview = token('preview', ` ${entries.length} ${array ? (entries.length === 1 ? 'item' : 'items') : (entries.length === 1 ? 'key' : 'keys')} ${closing}${comma}`);
+        summary.append(...prefix, opening, preview);
+        const children = document.createElement('div');
+        children.className = 'json-children';
+        entries.forEach(([key, child], index) => {
+            children.append(jsonNode(child, array ? [] : [token('key', JSON.stringify(key)), ': '], index < entries.length - 1 ? ',' : '', depth + 1));
+        });
+        row.append(summary, children, closing + comma);
+        return row;
+    };
+    document.querySelectorAll('[data-json-source]').forEach(source => {
+        let value;
+        try {
+            value = JSON.parse(source.textContent);
+        } catch {
+            return;
+        }
+        if (value === null || typeof value !== 'object') return;
+        const viewer = document.createElement('div');
+        viewer.className = 'json-viewer';
+        viewer.setAttribute('role', 'region');
+        viewer.setAttribute('aria-label', 'JSON source');
+        viewer.tabIndex = 0;
+        viewer.append(jsonNode(value));
+        source.replaceWith(viewer);
+    });
+
     const form = document.querySelector('.review-panel');
     const desktop = matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine)');
     const carousel = document.querySelector('[data-advice-carousel]');

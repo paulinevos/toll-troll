@@ -21,7 +21,7 @@
     @endforeach
     @foreach($prediction['variants'] as $name => $variant)
         @foreach($variant['sources'] as $source => $text)
-            <div class="sources"><div class="source-heading"><h3>{{ $name }} · {{ $source }}</h3><span class="eyebrow">Assessed rewrite</span></div><pre>{{ $text }}</pre></div>
+            <div class="sources"><div class="source-heading"><h3>{{ $name }} · {{ $source }}</h3><span class="eyebrow">Assessed rewrite</span></div><pre data-json-source>{{ $text }}</pre></div>
         @endforeach
     @endforeach
     @foreach($prediction['errors'] as $error)

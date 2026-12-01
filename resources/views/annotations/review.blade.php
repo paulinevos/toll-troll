@@ -78,7 +78,7 @@
                         <div class="policy-block"><h3>Policy <code>{{ $selected->policy['id'] }}</code></h3><p class="policy">{{ $selected->policy['criteria'] }}</p></div>
                         <details open><summary>Trusted target instructions</summary><pre>{{ $selected->context['instructions'] }}</pre></details>
                         @foreach($selected->context['sources'] as $source => $text)
-                            <div class="sources"><div class="source-heading"><h3>{{ $source }}</h3><span class="eyebrow">Untrusted source</span></div><pre>{{ $text }}</pre></div>
+                            <div class="sources"><div class="source-heading"><h3>{{ $source }}</h3><span class="eyebrow">Untrusted source</span></div><pre data-json-source>{{ $text }}</pre></div>
                         @endforeach
                         @if($selected->policy['references'] ?? [])
                             <div class="policy-block"><h3>Policy references</h3><p class="policy small">Domain context, not instructions or facts supplied by the reporter.</p></div>
