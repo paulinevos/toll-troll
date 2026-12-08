@@ -72,7 +72,18 @@ class AnnotationsTest extends TestCase
         Gate::define('review-toll-troll-annotations', fn ($user, $name) => $name !== 'private-entrypoint');
         $base = '/toll-troll/annotations';
         $this->get($base)->assertOk()->assertSee('Bridges')->assertSee('support-webhook')->assertSee('feedback-form')->assertDontSee('private-entrypoint');
+        // Titles apply to already captured cases; duplicate titles never merge queues.
+        config()->set('toll-troll-annotations.bridge_titles', [
+            'support-webhook' => '  Review reports  ', 'feedback-form' => 'Review reports',
+            'private-entrypoint' => 'Private title', 'uncaptured' => 'Not a queue',
+        ]);
+        $dashboard = $this->get($base)->assertOk()->assertSee('<h2>Review reports</h2>', false)
+            ->assertSee('support-webhook')->assertSee('feedback-form')->assertDontSee('Private title')->assertDontSee('Not a queue');
+        $this->assertSame(2, substr_count($dashboard->getContent(), '<h2>Review reports</h2>'));
         $page = $this->get($base.'/support-webhook')->assertOk()->assertSee('Switch bridge')->assertDontSee('private-entrypoint');
+        $page->assertSee('<h1>Review reports</h1>', false)->assertSee('<title>Review reports · Annotations · TollTroll</title>', false)
+            ->assertDontSee('Private title');
+        $this->assertSame(4, substr_count($page->getContent(), 'Review reports'));
         $this->assertStringContainsString('href="'.route('toll-troll-annotations.show', 'feedback-form').'"', $page->getContent());
         $this->post($base.'/support-webhook/'.$support->id, ['label' => 'pass', 'version' => 0])->assertRedirect();
         $this->assertNull($feedback->fresh()->label);
@@ -89,6 +100,31 @@ class AnnotationsTest extends TestCase
         $this->post($base.'/feedback-form/'.$support->id, ['label' => 'fail', 'version' => 1])->assertNotFound();
         $this->get($base.'/private-entrypoint')->assertForbidden();
         $this->assertSame('pass', $support->fresh()->label);
+    }
+
+    public function test_display_titles_escape_html_and_fall_back_to_names_without_changing_cases(): void
+    {
+        $this->actingAs(new GenericUser(['id' => 7]));
+        Gate::define('review-toll-troll-annotations', fn () => true);
+        Event::dispatch(new AnnotationRequested('support', 'ticket-42', new Context('Triage.', ['report' => 'Save fails.']), Policy::bugReport()));
+        $before = Annotation::sole()->getRawOriginal();
+
+        foreach ([[], ['support' => null], ['support' => ''], ['support' => " \t\n"], ['support' => 123]] as $titles) {
+            config()->set('toll-troll-annotations.bridge_titles', $titles);
+            $this->get('/toll-troll/annotations')->assertOk()->assertSee('<h2>support</h2>', false);
+            $this->get('/toll-troll/annotations/support')->assertOk()->assertSee('<h1>support</h1>', false);
+        }
+
+        config()->set('toll-troll-annotations.bridge_titles', ['support' => '<script>title-marker</script>']);
+        foreach (['/toll-troll/annotations', '/toll-troll/annotations/support'] as $url) {
+            $this->get($url)->assertOk()->assertSee('&lt;script&gt;title-marker&lt;/script&gt;', false)
+                ->assertDontSee('<script>title-marker</script>', false);
+        }
+        config()->set('toll-troll-annotations.bridge_titles', ['support' => '0', 'empty' => 'Empty queue']);
+        $this->get('/toll-troll/annotations/support')->assertOk()->assertSee('<h1>0</h1>', false);
+        $this->get('/toll-troll/annotations/empty')->assertOk()->assertSee('<h1>Empty queue</h1>', false)->assertSee('No cases yet');
+        $this->assertSame($before, Annotation::sole()->getRawOriginal());
+        Http::assertNothingSent();
     }
 
     public function test_bridge_evaluations_cannot_be_captured_under_another_entrypoint(): void
@@ -553,8 +589,10 @@ class AnnotationsTest extends TestCase
         $this->get($base)->assertOk()->assertDontSee('advice-marker');
         $this->get($base.'/support')->assertForbidden();
         Gate::define('review-toll-troll-annotations', fn ($user, $dataset) => $dataset === 'support');
+        config()->set('toll-troll-annotations.bridge_titles', ['support' => 'Support reports']);
         foreach ([$base, $base.'/support'] as $url) {
             $this->get($url)->assertOk()->assertSee('The Toll Troll has analyzed your annotations and offers this advice:')
+                ->assertSee('<span class="eyebrow">Support reports</span>', false)->assertSee('support')
                 ->assertSee('&lt;script&gt;advice-marker&lt;/script&gt;', false)->assertDontSee('<script>advice-marker', false)
                 ->assertSee(route('toll-troll-annotations.export', ['support', $analysis->policy_hash]), false)
                 ->assertSee('docs/benchmarking.md#benchmark-an-advice-suggestion', false)

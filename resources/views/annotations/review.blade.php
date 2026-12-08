@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Annotations · TollTroll</title>
+    <title>{{ isset($dataset) ? $bridgeTitles[$dataset] . ' · ' : '' }}Annotations · TollTroll</title>
     <link rel="icon" type="image/svg+xml" href="{{ $iconDataUri }}">
     @include('toll-troll-annotations::styles')
 </head>
@@ -26,7 +26,9 @@
         <div class="bridge-list">
             @forelse($bridges as $name)
                 <a class="panel bridge-card" href="{{ route('toll-troll-annotations.show', $name) }}">
-                    <span class="eyebrow">Bridge</span><h2>{{ $name }}</h2><span class="bridge-action">Open review queue <span aria-hidden="true">→</span></span>
+                    <span class="eyebrow">Bridge</span><h2>{{ $bridgeTitles[$name] }}</h2>
+                    @if($bridgeTitles[$name] !== $name)<p class="bridge-id muted small">{{ $name }}</p>@endif
+                    <span class="bridge-action">Open review queue <span aria-hidden="true">→</span></span>
                 </a>
             @empty
                 <div class="panel empty"><span class="empty-mark" aria-hidden="true">＋</span><h2>No bridges available</h2><p class="muted">Capture annotations for a bridge and authorize this reviewer for its name.</p></div>
@@ -34,7 +36,9 @@
         </div>
     @else
         <div class="intro">
-            <div><span class="eyebrow">Bridge</span><h1>{{ $dataset }}</h1></div>
+            <div><span class="eyebrow">Bridge</span><h1>{{ $bridgeTitles[$dataset] }}</h1>
+                @if($bridgeTitles[$dataset] !== $dataset)<p class="bridge-id muted small">{{ $dataset }}</p>@endif
+            </div>
             <div class="counts"><span class="tag pending">{{ $pending }} pending</span><span class="muted small">{{ $cases->total() }} total cases</span></div>
         </div>
         @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
@@ -46,7 +50,9 @@
                     <summary>Switch bridge</summary>
                     <nav aria-label="Bridges">
                         @foreach($bridges as $name)
-                            <a href="{{ route('toll-troll-annotations.show', $name) }}" @if($name === $dataset) aria-current="true" @endif>{{ $name }}</a>
+                            <a href="{{ route('toll-troll-annotations.show', $name) }}" @if($name === $dataset) aria-current="true" @endif>{{ $bridgeTitles[$name] }}
+                                @if($bridgeTitles[$name] !== $name)<span class="bridge-id muted small">{{ $name }}</span>@endif
+                            </a>
                         @endforeach
                     </nav>
                 </details>

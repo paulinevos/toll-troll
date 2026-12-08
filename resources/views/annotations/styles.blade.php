@@ -152,6 +152,9 @@
     .bridge-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
     .bridge-card { display: block; text-decoration: none; color: var(--color-foreground); }
     .bridge-card h2 { margin: 12px 0 32px; }
+    .bridge-card:has(.bridge-id) h2 { margin-bottom: 8px; }
+    .bridge-id { display: block; overflow-wrap: anywhere; margin-top: 8px; }
+    .bridge-card .bridge-id { margin-bottom: 24px; }
     .bridge-card:hover { border-color: var(--color-primary); }
     .bridge-action { display: flex; justify-content: space-between; color: var(--color-primary); font-size: 12px; }
     .bridge-switcher { margin: 0 4px 24px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }

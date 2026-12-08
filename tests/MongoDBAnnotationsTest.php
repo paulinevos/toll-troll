@@ -81,7 +81,11 @@ class MongoDBAnnotationsTest extends TestCase
         $this->assertStringNotContainsString('Report 1', DB::table('toll_troll_annotations')->where('id', $case->id)->value('context'));
         $base = '/toll-troll/annotations/support';
         $this->get('/toll-troll/annotations')->assertOk()->assertSee('support')->assertDontSee('private-case');
+        $this->get($base)->assertOk()->assertSee('<h1>support</h1>', false);
+        config()->set('toll-troll-annotations.bridge_titles', ['support' => 'Review reports', 'private' => 'Private title']);
+        $this->get('/toll-troll/annotations')->assertOk()->assertSee('<h2>Review reports</h2>', false)->assertDontSee('Private title');
         $page = $this->get($base)->assertOk()->assertSee('case-1')->assertDontSee('case-16');
+        $page->assertSee('<h1>Review reports</h1>', false)->assertSee('support')->assertDontSee('Private title');
         $this->assertSame('case-1', $page['selected']->sample_key);
         $this->assertSame('case-16', $this->get($base.'?page=2')->assertOk()['selected']->sample_key);
         $url = $base.'/'.$case->id;
@@ -98,6 +102,7 @@ class MongoDBAnnotationsTest extends TestCase
         $this->assertSame('fail', $export['expected']);
         $this->assertSame('Private note.', $export['note']);
         $this->assertSame('Report 1', $export['sources']['report']);
+        $this->assertSame('support', $export['bridge']);
 
         $last = app(Annotation::class)->where('sample_key', 'case-18')->sole();
         $this->post($base.'/'.$last->id, ['label' => 'pass', 'version' => 0])->assertRedirect();

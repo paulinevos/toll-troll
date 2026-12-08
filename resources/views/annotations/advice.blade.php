@@ -9,7 +9,10 @@
                     @php($suggestion = $card['suggestion'])
                     <article data-advice-card role="group" aria-roledescription="slide" aria-label="{{ $loop->iteration }} of {{ $loop->count }}" aria-current="{{ $loop->first ? 'true' : 'false' }}">
                         <div class="advice-heading">
-                            <div><span class="eyebrow">{{ $analysis->dataset }}</span><h2>{{ ucfirst(str_replace('_', ' ', $suggestion['category'])) }}</h2></div>
+                            <div><span class="eyebrow">{{ $bridgeTitles[$analysis->dataset] }}</span>
+                                @if($bridgeTitles[$analysis->dataset] !== $analysis->dataset)<span class="bridge-id muted small">{{ $analysis->dataset }}</span>@endif
+                                <h2>{{ ucfirst(str_replace('_', ' ', $suggestion['category'])) }}</h2>
+                            </div>
                             <form method="post" action="{{ route('toll-troll-annotations.advice.dismiss', [$analysis->dataset, $analysis->id, $card['key']]) }}">
                                 @csrf
                                 <input type="hidden" name="dashboard" value="{{ !isset($dataset) ? '1' : '0' }}">
