@@ -72,6 +72,13 @@ class AnnotationController
     {
         $bridges = app(Annotation::class)->newQuery()->groupBy('dataset')->orderBy('dataset')->pluck('dataset')
             ->filter(fn ($name) => Gate::forUser($request->user())->allows('review-toll-troll-annotations', [$name]));
+        $titles = config('toll-troll-annotations.bridge_titles', []);
+        $bridgeTitles = $bridges->merge(isset($data['dataset']) ? [$data['dataset']] : [])
+            ->mapWithKeys(function (string $name) use ($titles) {
+                $title = $titles[$name] ?? null;
+
+                return [$name => is_string($title) && trim($title) !== '' ? trim($title) : $name];
+            });
         $advice = (isset($data['dataset']) ? collect([$data['dataset']]) : $bridges)
             ->flatMap(fn ($name) => app(AnalyzeAnnotations::class)->advice($name, (string) $request->user()->getAuthIdentifier()))->values();
         $shortcutsScript = file_get_contents(__DIR__.'/../../resources/js/annotations.js');
@@ -79,7 +86,7 @@ class AnnotationController
         // Only this package-owned script may execute; source context remains escaped.
         $headers['Content-Security-Policy'] .= "; script-src 'sha256-".base64_encode(hash('sha256', $shortcutsScript, true))."'";
 
-        return response()->view('toll-troll-annotations::review', $data + compact('bridges', 'advice', 'shortcutsScript'), 200, $headers);
+        return response()->view('toll-troll-annotations::review', $data + compact('bridges', 'bridgeTitles', 'advice', 'shortcutsScript'), 200, $headers);
     }
 
     public function store(Request $request, string $dataset, string $id)

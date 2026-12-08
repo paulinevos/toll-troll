@@ -34,6 +34,33 @@ Once you've captured a case, open `/toll-troll/annotations` while signed in to y
 
 The API parameter `dataset` means **bridge name**. Use distinct names per entrypoint, and per tenant when applicable; authorize access accordingly. Names accept 1–64 letters, digits, underscores, or hyphens.
 
+### Friendly bridge titles
+
+Set `bridge_titles` in `config/toll-troll-annotations.php`, keyed by the exact technical bridge name:
+
+```php
+'bridge_titles' => [
+    'support-webhook' => 'Review support reports',
+    'feedback-form' => 'Review customer feedback',
+],
+```
+
+Titles appear on dashboard cards, review headings, the bridge switcher, advice, and the review browser tab. The full technical name remains visible beneath a different title so reviewers can distinguish runs or entrypoints sharing a title. Titles are escaped plain text; surrounding whitespace is trimmed. Missing, null, blank, or non-string values fall back to the technical name.
+
+For dynamically named bridges, populate the same map in application code before the dashboard request reaches its controller, for example in your application provider's `boot()` method or route middleware:
+
+```php
+config()->set('toll-troll-annotations.bridge_titles', [
+    "topics-{$runId}-match" => 'Match existing topics',
+    "topics-{$runId}-missing" => 'Identify missing topics',
+    "topics-{$runId}-proposal" => 'Review proposed topics',
+]);
+```
+
+Build this map from your application's existing run/ownership records, including historical runs you want reviewers to access. In long-lived workers, rebuild request-specific maps on each request rather than retaining another request's map. Static maps work with Laravel's configuration cache; dynamic maps should be set at runtime, not fetched from the database while building the cached configuration. You can include a date or other application-owned qualifier in a title; TollTroll does not interpret run IDs or assume a naming scheme.
+
+This is a display-only lookup at page load, independent of `Bridge` construction and capture events. It works immediately for **existing annotations on SQL and MongoDB**, including cases captured with string dataset names. No migration, backfill, recapture, or inference rerun is needed. Keep existing `Bridge::name` and `dataset` values unchanged: authorization, URLs, resume/cleanup code, fingerprints, review history, and JSONL exports continue to use those technical names. A title entry does not create a queue or grant access.
+
 ### MongoDB
 
 The annotation dashboard supports MongoDB as well as SQL. To use it:
@@ -174,6 +201,7 @@ All settings below live in `config/toll-troll-annotations.php`:
 | --- | --- | --- |
 | `path` | `'toll-troll/annotations'` | Dashboard URL prefix. |
 | `middleware` | `['web']` | Preserve sessions and CSRF protection. Add application authentication middleware for login redirects. |
+| `bridge_titles` | `[]` | Display-only map of exact bridge names to friendly titles; names remain the fallback and identity. |
 | `retention_days` | `null` | Optional capture-age limit; requires scheduling pruning separately. |
 | `analysis.enabled` | `false` | Enable command-driven advice. |
 | `analysis.provider` / `analysis.model` | `null` / `null` | Text provider/model; null uses SDK defaults. |
