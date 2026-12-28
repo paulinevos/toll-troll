@@ -73,9 +73,9 @@
             </aside>
             <section aria-label="Review case">
                 @if($selected)
-                    <nav class="case-navigation" aria-label="Previous and next case">
+                    <nav class="case-navigation" aria-label="Previous case and next unreviewed case">
                         @if($previousUrl)<a href="{{ $previousUrl }}" rel="prev">← Previous case <kbd data-shortcuts hidden>Q / U</kbd></a>@else<span class="muted" aria-disabled="true">← Previous case</span>@endif
-                        @if($nextUrl)<a href="{{ $nextUrl }}" rel="next">Next case <kbd data-shortcuts hidden>E / O</kbd> →</a>@else<span class="muted" aria-disabled="true">Next case →</span>@endif
+                        @if($nextUrl)<a href="{{ $nextUrl }}" rel="next">Next unreviewed case <kbd data-shortcuts hidden>E / O</kbd> →</a>@else<span class="muted" aria-disabled="true">Next unreviewed case →</span>@endif
                     </nav>
                     <div class="panel context-panel">
                         <div class="panel-heading"><span class="eyebrow">Case details</span>@include('toll-troll-annotations::status', ['annotation' => $selected])</div>

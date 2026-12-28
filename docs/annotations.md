@@ -171,6 +171,10 @@ Choose the **expected policy outcome**, not whether the model was correct:
 
 Add an optional note and save explicitly. The queue shows pending, annotated, agreement, disagreement, or non-comparable status. Errors and skipped policies can be labeled but have no comparable prediction. Skipped policies are not run retroactively. Saving preserves the original prediction and records review history; stale forms receive HTTP 409 rather than overwriting another review.
 
+Saving advances to the next unreviewed case, or stays on the saved case when none remain. You can revisit reviewed cases through the queue.
+
+Within each pending/reviewed group, undated cases come first by ID; dated cases follow by creation time, then ID. Navigation does not fill in missing timestamps.
+
 Export reviewed cases as JSONL, one bridge and exact policy revision at a time. Pending cases are excluded. Exports include context, references, notes, human `expected` labels, and any historical `prediction` snapshot. They are plaintext: store them privately and keep them out of source control.
 
 Use exports as input for **fresh** benchmark runs, not `--replay`. The benchmark requires matching policy IDs, criteria, and references. Deduplicate related sources before splitting tuning and held-out data. Prediction-linked review can bias labels; use blind capture for independent labeling.
@@ -185,10 +189,10 @@ Available on desktop layouts at least 761px wide with a primary mouse or trackpa
 | Select Fail | S | K |
 | Select Unknown | D | L |
 | Previous case | Q | U |
-| Next case | E | O |
+| Next unreviewed case | E | O |
 | Save | Ctrl/Cmd + Enter | Ctrl/Cmd + Enter |
 
-Selecting a label does not save or advance. Navigation follows the pending-first queue without wrapping. Unsaved edits trigger a leave-page warning. Letter shortcuts ignore typing fields; Ctrl/Cmd + Enter also works in the note field. With multiple advice cards, J/K browse advice outside the review form instead. Buttons and links work on touch devices and without JavaScript.
+Selecting a label does not save or advance. E/O follow the Next unreviewed link; Q/U follow the Previous case link. Unsaved edits trigger a leave-page warning. Letter shortcuts ignore typing fields; Ctrl/Cmd + Enter also works in the note field. With multiple advice cards, J/K browse advice outside the review form instead. Buttons and links work on touch devices and without JavaScript.
 
 ## Annotation advice
 
