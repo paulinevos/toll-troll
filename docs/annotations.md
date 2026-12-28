@@ -61,6 +61,42 @@ Build this map from your application's existing run/ownership records, including
 
 This is a display-only lookup at page load, independent of `Bridge` construction and capture events. It works immediately for **existing annotations on SQL and MongoDB**, including cases captured with string dataset names. No migration, backfill, recapture, or inference rerun is needed. Keep existing `Bridge::name` and `dataset` values unchanged: authorization, URLs, resume/cleanup code, fingerprints, review history, and JSONL exports continue to use those technical names. A title entry does not create a queue or grant access.
 
+### Custom source presentation
+
+Set an optional Blade view name in `config/toll-troll-annotations.php`:
+
+```php
+'sources_view' => 'annotations.sources',
+```
+
+The default is `null`, which preserves the existing escaped plain-text blocks and expandable JSON viewer. A configured view replaces **all primary source/state blocks for the selected annotation**, once per review page. It does not replace trusted instructions, policy/references, saved predictions (including assessed rewrites), queue entries, or review controls. It is not rendered on the bridge index or an empty queue.
+
+The view receives these explicit variables on SQL and MongoDB:
+
+| Variable | Contract |
+| --- | --- |
+| `$annotation` | The selected `Vos\TollTroll\Annotations\Annotation` model (the MongoDB subclass on MongoDB). Read `$annotation->dataset`, `$annotation->sample_key`, or `$annotation->id` to resolve application-owned metadata for that exact saved case, including historical records. Treat the model as read-only. |
+| `$sources` | The unchanged saved `$annotation->context['sources']`: an `array<string, string>` mapping source names to their original text. JSON sources remain strings; parsing and presentation belong to the application. |
+
+For example, create `resources/views/annotations/sources.blade.php` in your application:
+
+```blade
+@if($annotation->dataset === 'support-webhook')
+    <div class="sources">
+        <div class="source-heading"><h3>Report preview</h3><span class="eyebrow">Untrusted source</span></div>
+        <pre>{{ \Illuminate\Support\Str::limit($sources['report'], 160) }}</pre>
+    </div>
+@else
+    @include('toll-troll-annotations::sources', ['annotation' => $annotation, 'sources' => $sources])
+@endif
+```
+
+Use an application view composer for metadata lookups or additional view data. Scope those lookups to the authorized owner/tenant using your application's records and the selected annotation's dataset/sample key; the package's review Gate does not authorize arbitrary related records. Handle missing or deleted historical metadata in the application renderer. Do not write to the annotation, recapture it, or transform its stored context to change its display.
+
+The setting is a view-name string, not a closure, and works with `php artisan config:cache`. Keep database lookups in the view composer at request time, outside cached config files. An invalid view name raises Laravel's normal missing-view error. Only configure trusted application views, escape untrusted values with `{{ }}`, and use the existing `.sources`, `.source-heading`, and `<pre data-json-source>` markup when you want the package's styling and JSON enhancement. The dashboard's content security policy still applies; the hook does not enable custom scripts.
+
+This hook only changes presentation. Full context remains unchanged for inference, fingerprints, encrypted database snapshots, and JSONL exports, and existing annotations need no migration or recapture. Hiding fields in this view is **not data redaction**: the full context remains available to authorized exports and may also appear in saved predictions or other page sections.
+
 ### MongoDB
 
 The annotation dashboard supports MongoDB as well as SQL. To use it:
