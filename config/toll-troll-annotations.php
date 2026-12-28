@@ -5,6 +5,8 @@ return [
     'middleware' => ['web'],
     // Display-only titles keyed by exact bridge name; missing/blank titles use the name.
     'bridge_titles' => [],
+    // Optional Blade view for the selected case's sources; receives $annotation and $sources.
+    'sources_view' => null,
 
     // Null disables pruning; a positive integer expires snapshots by capture age.
     // The application must explicitly schedule model:prune for the Annotation model.

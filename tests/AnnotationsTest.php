@@ -127,6 +127,51 @@ class AnnotationsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_source_views_customize_only_selected_case_presentation_without_changing_snapshots_or_exports(): void
+    {
+        $this->actingAs(new GenericUser(['id' => 7]));
+        Gate::define('review-toll-troll-annotations', fn () => true);
+        Event::dispatch(new AnnotationRequested('other', 'other-key', new Context('Other instructions.', ['report' => 'Other source.']), Policy::bugReport()));
+        $sources = ['state' => json_encode([
+            'summary' => '<b>Short description</b>', 'internal' => 'HIDDEN_STATE_MARKER',
+            'candidates' => ['First candidate', '<script>Second candidate</script>'],
+        ], JSON_THROW_ON_ERROR), 'report' => 'Plain source <text>'];
+        $event = new AnnotationRequested('support', 'ticket-42', new Context('Original instructions.', $sources), Policy::bugReport());
+        Event::dispatch($event);
+        $case = Annotation::where('dataset', 'support')->sole();
+        $url = '/toll-troll/annotations/support/'.$case->id;
+        $this->post($url, ['label' => 'pass', 'note' => 'Original note.', 'version' => '0'])->assertRedirect();
+        $stored = $case->fresh()->getRawOriginal();
+        $exportUrl = '/toll-troll/annotations/support/export/'.$case->policy_hash;
+        $export = $this->get($exportUrl)->assertOk()->streamedContent();
+        $this->assertSame($sources, json_decode($export, true)['sources']);
+
+        $default = $this->get($url)->assertOk()->assertSee($sources['state'])->assertSee($sources['report'])
+            ->assertSee('Untrusted source')->assertDontSee('data-custom-sources', false);
+        $this->assertSame(2, substr_count($default->getContent(), '<pre data-json-source>'));
+
+        app('view')->addNamespace('annotation-tests', __DIR__.'/Fixtures/views');
+        config()->set('toll-troll-annotations.sources_view', 'annotation-tests::sources');
+        $this->get($url)->assertOk()->assertSee('data-custom-sources', false)
+            ->assertSee('data-dataset="support"', false)->assertSee('data-sample-key="ticket-42"', false)
+            ->assertSee('<b>Short description</b>')->assertSee('First candidate')->assertSee('<script>Second candidate</script>')
+            ->assertDontSee('<b>Short description</b>', false)->assertDontSee('<script>Second candidate</script>', false)
+            ->assertDontSee('HIDDEN_STATE_MARKER')->assertDontSee($sources['report'])->assertDontSee('<pre data-json-source>', false)
+            ->assertSee('Original instructions.')->assertSee($case->policy['criteria'])->assertSee('Save ground truth');
+        $this->get('/toll-troll/annotations')->assertOk()->assertDontSee('data-custom-sources', false);
+        $this->get('/toll-troll/annotations/empty')->assertOk()->assertSee('No cases yet');
+        $this->assertSame($stored, $case->fresh()->getRawOriginal());
+        $this->assertSame((array) $event->context, $case->fresh()->context);
+        $this->assertSame($export, $this->get($exportUrl)->assertOk()->streamedContent());
+        Event::dispatch($event);
+        $this->assertSame(1, Annotation::where('dataset', 'support')->count());
+        $this->assertSame($stored, $case->fresh()->getRawOriginal());
+
+        config()->set('toll-troll-annotations.sources_view', null);
+        $this->get($url)->assertOk()->assertSee($sources['state'])->assertSee($sources['report'])->assertDontSee('data-custom-sources', false);
+        Http::assertNothingSent();
+    }
+
     public function test_bridge_evaluations_cannot_be_captured_under_another_entrypoint(): void
     {
         $bridge = new Bridge('support-webhook', 'Triage.', ['bug' => [Policy::bugReport()]],
