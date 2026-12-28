@@ -99,7 +99,7 @@ class AnnotationController
             $case->fill(['label' => $input['label'], 'note' => $input['note'] ?? null, 'reviewer_id' => (string) $request->user()->getAuthIdentifier(),
                 'version' => (int) $input['version'] + 1, 'reviewed_at' => now()]);
             // getDirty() supplies encrypted database values; the conditional update prevents lost reviews.
-            $changed = app(Annotation::class)->whereKey($id)->where('version', $input['version'])->update($case->getDirty());
+            $changed = app(Annotation::class)->whereKey($id)->where('version', (int) $input['version'])->update($case->getDirty());
             abort_unless($changed === 1, 409, 'Another reviewer saved this case. Reload before labeling it.');
             DB::table('toll_troll_annotation_reviews')->insert([
                 'annotation_id' => $id, 'version' => $case->version, 'label' => $case->label,

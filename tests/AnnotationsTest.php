@@ -178,17 +178,21 @@ class AnnotationsTest extends TestCase
         $csp = $page->headers->get('Content-Security-Policy');
         $this->assertStringContainsString("script-src 'sha256-".base64_encode(hash('sha256', $scripts[1][0], true))."'", $csp);
         $this->assertStringNotContainsString("script-src 'unsafe-inline'", $csp);
-        $this->post($url, ['label' => 'unknown', 'note' => 'Need more context.', 'version' => 0])->assertRedirect($url);
+        $this->post($url, ['label' => 'unknown', 'note' => 'Need more context.', 'version' => '0'])->assertRedirect($url);
         $this->assertSame('unknown', $case->fresh()->label);
         $this->assertSame('Need more context.', $case->fresh()->note);
         $this->assertStringNotContainsString('Need more context.', DB::table('toll_troll_annotation_reviews')->value('note'));
         // A stale reviewer cannot overwrite the first label or append a phantom revision.
-        $this->post($url, ['label' => 'pass', 'version' => 0])->assertStatus(409);
+        $this->post($url, ['label' => 'pass', 'note' => 'Stale review.', 'version' => '0'])->assertStatus(409);
         $this->assertSame(1, DB::table('toll_troll_annotation_reviews')->count());
+        $this->assertSame('Need more context.', $case->fresh()->note);
         Event::dispatch($event);
         $this->assertSame('unknown', $case->fresh()->label);
-        $this->post($url, ['label' => 'fail', 'version' => 1])->assertRedirect();
+        $this->post($url, ['label' => 'fail', 'version' => '1'])->assertRedirect();
+        $this->post($url, ['label' => 'pass', 'note' => 'Stale review.', 'version' => '1'])->assertStatus(409);
         $this->assertSame(2, $case->fresh()->version);
+        $this->assertSame('fail', $case->fresh()->label);
+        $this->assertNull($case->fresh()->note);
         $this->assertSame(['unknown', 'fail'], DB::table('toll_troll_annotation_reviews')->orderBy('version')->pluck('label')->all());
         Event::dispatch(new AnnotationRequested('support', 'unreviewed', $event->context, $event->policy));
         Event::dispatch(new AnnotationRequested('support', 'different-policy', $event->context, Policy::featureRequest()));
