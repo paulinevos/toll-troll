@@ -84,6 +84,7 @@
     .case-title { font-size: 26px; margin-top: 16px; }
     .policy-block { margin-top: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--color-border); }
     .policy-block code { margin-left: 8px; color: var(--color-primary); font-size: 12px; font-weight: 400; }
+    .policy-block details { margin: 12px 0 0; }
     .policy { margin-top: 8px; color: #46554b; }
     code, pre { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
     pre { font-size: 12px; line-height: 1.75; white-space: pre-wrap; margin: 0; max-height: 300px; overflow: auto; }
