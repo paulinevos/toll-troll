@@ -29,12 +29,15 @@ use Vos\TollTroll\Evaluation;
 use Vos\TollTroll\EvaluationConfig;
 use Vos\TollTroll\Events\ReviewRequired;
 use Vos\TollTroll\Policy;
+use Vos\TollTroll\Tests\Concerns\ReviewsPendingAnnotations;
 use Vos\TollTroll\Tests\Fixtures\DomainPolicy;
 use Vos\TollTroll\TollTroll;
 use Vos\TollTroll\TollTrollServiceProvider;
 
 class AnnotationsTest extends TestCase
 {
+    use ReviewsPendingAnnotations;
+
     protected function getPackageProviders($app): array
     {
         return [AiServiceProvider::class, TollTrollServiceProvider::class, AnnotationServiceProvider::class];
@@ -52,6 +55,37 @@ class AnnotationsTest extends TestCase
         parent::setUp();
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         Http::preventStrayRequests();
+    }
+
+    public function test_saved_review_redirect_loads_its_case_and_queue_from_the_writer_in_a_fresh_request(): void
+    {
+        $this->actingAs(new GenericUser(['id' => 7]));
+        Gate::define('review-toll-troll-annotations', fn () => true);
+        Event::dispatch(new AnnotationRequested('support', 'current', new Context('Triage.', ['report' => 'First report.']), Policy::bugReport()));
+        Event::dispatch(new AnnotationRequested('support', 'next', new Context('Triage.', ['report' => 'Second report.']), Policy::bugReport()));
+        $current = Annotation::where('sample_key', 'current')->sole();
+        $next = Annotation::where('sample_key', 'next')->sole();
+        $writer = DB::connection()->getPdo();
+        $reader = new \PDO('sqlite::memory:');
+        foreach (DB::select("SELECT sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'") as $table) {
+            $reader->exec($table->sql);
+        }
+        DB::connection()->setReadPdo($reader);
+        $redirect = $this->post('/toll-troll/annotations/support/'.$current->id, ['label' => 'fail', 'version' => '0'])
+            ->assertRedirect('/toll-troll/annotations/support/'.$next->id);
+
+        // A new connection loses the POST's transaction and sticky-write state.
+        DB::purge();
+        DB::connection()->setPdo($writer)->setReadPdo($reader);
+        $page = $this->get($redirect->headers->get('Location'))->assertOk()
+            ->assertSee('<h2 class="case-title">next</h2>', false)->assertSee('current');
+        $this->assertSame($next->id, $page['selected']->id);
+        $this->assertSame(1, $page['pending']);
+        $this->assertSame(['next', 'current'], $page['cases']->pluck('sample_key')->all());
+        $this->get('/toll-troll/annotations')->assertOk()->assertSee('<h2>support</h2>', false);
+        DB::connection()->setReadPdo(null);
+        $this->assertSame('fail', $current->fresh()->label);
+        $this->assertSame(1, DB::table('toll_troll_annotation_reviews')->count());
     }
 
     public function test_identical_entrypoint_rules_have_separate_bridge_labels_exports_and_authorized_switching(): void
@@ -461,53 +495,6 @@ class AnnotationsTest extends TestCase
         } finally {
             Annotation::flushEventListeners();
         }
-    }
-
-    public function test_case_navigation_crosses_pages_and_tracks_pending_first_order_after_saving(): void
-    {
-        $this->actingAs(new GenericUser(['id' => 7]));
-        Gate::define('review-toll-troll-annotations', fn ($user, $dataset) => $dataset === 'support');
-        $ids = [];
-        for ($i = 1; $i <= 18; $i++) {
-            Event::dispatch(new AnnotationRequested('support', 'case-'.$i, new Context('Triage.', ['report' => 'Example report.']), Policy::bugReport()));
-            $case = Annotation::where('sample_key', 'case-'.$i)->firstOrFail();
-            $ids[$i] = sprintf('00000000-0000-4000-8000-%012d', $i);
-            // Equal timestamps exercise the ID tiebreaker. The oldest case is already reviewed.
-            $case->update(['id' => $ids[$i], 'created_at' => now()->startOfDay()->addSeconds($i === 18 ? -1 : intdiv($i, 2)), 'label' => $i === 18 ? 'pass' : null]);
-        }
-        Event::dispatch(new AnnotationRequested('private', 'not-in-this-queue', new Context('Triage.', ['report' => 'Private.']), Policy::bugReport()));
-        $base = '/toll-troll/annotations/support';
-        $visit = function (string $url, string $expectedKey) {
-            $page = $this->get($url)->assertOk();
-            $document = new \DOMDocument;
-            $previous = libxml_use_internal_errors(true);
-            $document->loadHTML($page->getContent());
-            libxml_clear_errors();
-            libxml_use_internal_errors($previous);
-            $xpath = new \DOMXPath($document);
-            $this->assertSame($expectedKey, $xpath->evaluate('string(//h2[@class="case-title"])'));
-            $this->assertSame($expectedKey, $xpath->evaluate('string(//a[@aria-current="page"]/strong)'));
-
-            return [
-                'prev' => $xpath->evaluate('string(//nav[@class="case-navigation"]/a[@rel="prev"]/@href)'),
-                'next' => $xpath->evaluate('string(//nav[@class="case-navigation"]/a[@rel="next"]/@href)'),
-            ];
-        };
-        $first = $visit($base, 'case-1');
-        $this->assertSame('', $first['prev']);
-        $visit($first['next'], 'case-2');
-        $boundary = $visit($base.'/'.$ids[15], 'case-15');
-        $secondPage = $visit($boundary['next'], 'case-16');
-        $visit($secondPage['prev'], 'case-15');
-        $last = $visit($base.'/'.$ids[18].'?page=1', 'case-18');
-        $this->assertSame('', $last['next']);
-        $visit($last['prev'], 'case-17');
-
-        $this->post($base.'/'.$ids[1], ['label' => 'fail', 'version' => 0])->assertRedirect($base.'/'.$ids[1]);
-        $moved = $visit($base.'/'.$ids[1], 'case-1');
-        $this->assertSame('', $moved['next']);
-        $visit($moved['prev'], 'case-18');
-        $visit($base, 'case-2');
     }
 
     public function test_every_route_requires_authenticated_dataset_authorization(): void

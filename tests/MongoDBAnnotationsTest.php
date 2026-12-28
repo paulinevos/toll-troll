@@ -22,11 +22,14 @@ use Vos\TollTroll\Context;
 use Vos\TollTroll\Evaluation;
 use Vos\TollTroll\Policy;
 use Vos\TollTroll\PolicyResult;
+use Vos\TollTroll\Tests\Concerns\ReviewsPendingAnnotations;
 use Vos\TollTroll\TollTrollServiceProvider;
 use Vos\TollTroll\Verdict;
 
 class MongoDBAnnotationsTest extends TestCase
 {
+    use ReviewsPendingAnnotations;
+
     protected function getPackageProviders($app): array
     {
         return [MongoDBServiceProvider::class, AiServiceProvider::class, TollTrollServiceProvider::class, AnnotationServiceProvider::class];
@@ -50,7 +53,9 @@ class MongoDBAnnotationsTest extends TestCase
         parent::setUp();
         $migration = require __DIR__.'/../database/mongodb-migrations/2026_11_27_000000_create_toll_troll_annotation_collections.php';
         $migration->down();
-        $migration->up();
+        foreach (glob(__DIR__.'/../database/mongodb-migrations/*.php') as $path) {
+            (require $path)->up();
+        }
         Http::preventStrayRequests();
         $this->actingAs(new GenericUser(['id' => 7]));
         Gate::define('review-toll-troll-annotations', fn ($user, $dataset) => $dataset === 'support');
@@ -89,14 +94,15 @@ class MongoDBAnnotationsTest extends TestCase
         $this->assertSame('case-1', $page['selected']->sample_key);
         $this->assertSame('case-16', $this->get($base.'?page=2')->assertOk()['selected']->sample_key);
         $url = $base.'/'.$case->id;
-        $this->post($url, ['label' => 'fail', 'note' => 'Private note.', 'version' => '0'])->assertRedirect($url);
+        $nextUrl = $base.'/'.app(Annotation::class)->where('sample_key', 'case-2')->value('id');
+        $this->post($url, ['label' => 'fail', 'note' => 'Private note.', 'version' => '0'])->assertRedirect($nextUrl);
         $this->post($url, ['label' => 'pass', 'note' => 'Stale review.', 'version' => '0'])->assertStatus(409);
         $this->assertSame('fail', $case->fresh()->label);
         $this->assertSame('Private note.', $case->fresh()->note);
         $this->assertSame(1, $case->fresh()->version);
         $this->assertSame(1, DB::table('toll_troll_annotation_reviews')->count());
         $this->assertStringNotContainsString('Private note.', DB::table('toll_troll_annotation_reviews')->value('note'));
-        $this->post($url, ['label' => 'fail', 'note' => 'Private note.', 'version' => '1'])->assertRedirect($url);
+        $this->post($url, ['label' => 'fail', 'note' => 'Private note.', 'version' => '1'])->assertRedirect($nextUrl);
         $this->post($url, ['label' => 'pass', 'note' => 'Stale review.', 'version' => '1'])->assertStatus(409);
         $this->assertSame('fail', $case->fresh()->label);
         $this->assertSame('Private note.', $case->fresh()->note);
