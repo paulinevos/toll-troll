@@ -81,8 +81,11 @@
                         <div class="panel-heading"><span class="eyebrow">Case details</span>@include('toll-troll-annotations::status', ['annotation' => $selected])</div>
                         <h2 class="case-title">{{ $selected->sample_key }}</h2>
                         @if($selected->label !== null)<p class="muted small">Human label: {{ ucfirst($selected->label) }}</p>@endif
-                        <div class="policy-block"><h3>Policy <code>{{ $selected->policy['id'] }}</code></h3><p class="policy">{{ $selected->policy['criteria'] }}</p></div>
-                        <details open><summary>Trusted target instructions</summary><pre>{{ $selected->context['instructions'] }}</pre></details>
+                        <div class="policy-block">
+                            <h3>Policy <code>{{ $selected->policy['id'] }}</code></h3>
+                            <details><summary>Policy description</summary><p class="policy">{{ $selected->policy['criteria'] }}</p></details>
+                        </div>
+                        <details><summary>Trusted target instructions</summary><pre>{{ $selected->context['instructions'] }}</pre></details>
                         @include(config('toll-troll-annotations.sources_view') ?? 'toll-troll-annotations::sources', ['annotation' => $selected, 'sources' => $selected->context['sources']])
                         @if($selected->policy['references'] ?? [])
                             <div class="policy-block"><h3>Policy references</h3><p class="policy small">Domain context, not instructions or facts supplied by the reporter.</p></div>

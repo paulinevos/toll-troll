@@ -186,12 +186,22 @@ class AnnotationsTest extends TestCase
 
         app('view')->addNamespace('annotation-tests', __DIR__.'/Fixtures/views');
         config()->set('toll-troll-annotations.sources_view', 'annotation-tests::sources');
-        $this->get($url)->assertOk()->assertSee('data-custom-sources', false)
+        $custom = $this->get($url)->assertOk()->assertSee('data-custom-sources', false)
             ->assertSee('data-dataset="support"', false)->assertSee('data-sample-key="ticket-42"', false)
             ->assertSee('<b>Short description</b>')->assertSee('First candidate')->assertSee('<script>Second candidate</script>')
             ->assertDontSee('<b>Short description</b>', false)->assertDontSee('<script>Second candidate</script>', false)
             ->assertDontSee('HIDDEN_STATE_MARKER')->assertDontSee($sources['report'])->assertDontSee('<pre data-json-source>', false)
             ->assertSee('Original instructions.')->assertSee($case->policy['criteria'])->assertSee('Save ground truth');
+        foreach ([$default, $custom] as $page) {
+            $document = new \DOMDocument;
+            @$document->loadHTML('<?xml encoding="UTF-8">'.$page->getContent());
+            $xpath = new \DOMXPath($document);
+            $this->assertSame($case->policy['id'], $xpath->evaluate('string(//h3[not(ancestor::details)]/code)'));
+            $this->assertSame($case->policy['criteria'], $xpath->evaluate('string(//details[not(@open)][summary="Policy description"]/p)'));
+            $this->assertSame('Original instructions.', $xpath->evaluate('string(//details[not(@open)][summary="Trusted target instructions"]/pre)'));
+            $this->assertGreaterThan(0, $xpath->query('//div[contains(@class, "sources")][not(ancestor::details)]')->length);
+            $this->assertCount(0, $xpath->query('//details//div[contains(@class, "sources")]'));
+        }
         $this->get('/toll-troll/annotations')->assertOk()->assertDontSee('data-custom-sources', false);
         $this->get('/toll-troll/annotations/empty')->assertOk()->assertSee('No cases yet');
         $this->assertSame($stored, $case->fresh()->getRawOriginal());
