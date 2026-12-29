@@ -117,7 +117,7 @@ class AnnotationsTest extends TestCase
         $page = $this->get($base.'/support-webhook')->assertOk()->assertSee('Switch bridge')->assertDontSee('private-entrypoint');
         $page->assertSee('<h1>Review reports</h1>', false)->assertSee('<title>Review reports · Annotations · TollTroll</title>', false)
             ->assertDontSee('Private title');
-        $this->assertSame(4, substr_count($page->getContent(), 'Review reports'));
+        $this->assertSame(5, substr_count($page->getContent(), 'Review reports'));
         $this->assertStringContainsString('href="'.route('toll-troll-annotations.show', 'feedback-form').'"', $page->getContent());
         $this->post($base.'/support-webhook/'.$support->id, ['label' => 'pass', 'version' => 0])->assertRedirect();
         $this->assertNull($feedback->fresh()->label);
@@ -191,7 +191,7 @@ class AnnotationsTest extends TestCase
             ->assertSee('<b>Short description</b>')->assertSee('First candidate')->assertSee('<script>Second candidate</script>')
             ->assertDontSee('<b>Short description</b>', false)->assertDontSee('<script>Second candidate</script>', false)
             ->assertDontSee('HIDDEN_STATE_MARKER')->assertDontSee($sources['report'])->assertDontSee('<pre data-json-source>', false)
-            ->assertSee('Original instructions.')->assertSee($case->policy['criteria'])->assertSee('Save ground truth');
+            ->assertSee('Original instructions.')->assertSee($case->policy['criteria'])->assertSee('Save case and advance');
         foreach ([$default, $custom] as $page) {
             $document = new \DOMDocument;
             @$document->loadHTML('<?xml encoding="UTF-8">'.$page->getContent());
@@ -368,7 +368,10 @@ class AnnotationsTest extends TestCase
             $prediction = $case->prediction;
             $url = '/toll-troll/annotations/patrol/'.$case->id;
             $page = $this->get($url)->assertOk()->assertSee('Recorded prediction')->assertSee($evaluation->id);
-            $this->assertSame(0, preg_match('/type="radio"[^>]*\schecked/', $page->getContent()));
+            $document = new \DOMDocument;
+            @$document->loadHTML($page->getContent());
+            $xpath = new \DOMXPath($document);
+            $this->assertCount(0, $xpath->query('//input[@name="decisions['.$case->id.'][label]" and @value!="" and @checked]'));
             $this->assertSame($evaluation->variants['variant_1']['sources'], $prediction['variants']['variant_1']['sources']);
             if (! in_array($prediction['verdict'], ['error', 'skipped'])) {
                 $page->assertSee('&lt;script&gt;context-marker&lt;/script&gt;', false)->assertDontSee('<script>context-marker</script>', false);
@@ -382,7 +385,12 @@ class AnnotationsTest extends TestCase
             } else {
                 $page->assertSee($prediction['verdict'] === 'error' ? 'Prediction failed.' : 'Not evaluated:');
                 $this->post($url, ['label' => 'unknown', 'version' => 0])->assertRedirect();
-                $this->get($url)->assertDontSee('Agrees with prediction')->assertDontSee('Disagrees with prediction');
+                $saved = $this->get($url)->assertOk();
+                @$document->loadHTML($saved->getContent());
+                $xpath = new \DOMXPath($document);
+                $text = $xpath->evaluate('string(//section[@aria-labelledby="policy-'.$case->id.'"])');
+                $this->assertStringNotContainsString('Agrees with prediction', $text);
+                $this->assertStringNotContainsString('Disagrees with prediction', $text);
             }
             $this->assertSame($prediction, $case->fresh()->prediction);
         }
@@ -428,7 +436,7 @@ class AnnotationsTest extends TestCase
     }
 
     #[DataProvider('annotationStatuses')]
-    public function test_queue_and_case_details_show_annotation_status_separately_from_labels(?string $label, ?string $verdict, string $status): void
+    public function test_policy_decisions_show_annotation_status_separately_from_labels(?string $label, ?string $verdict, string $status): void
     {
         Event::dispatch(new AnnotationRequested('support', 'ticket-1', new Context('Triage.', ['report' => 'Save fails.']), Policy::bugReport()));
         $case = Annotation::sole();
@@ -442,16 +450,16 @@ class AnnotationsTest extends TestCase
         $document = new \DOMDocument;
         @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
         $xpath = new \DOMXPath($document);
-        foreach (["//nav[@aria-label='Annotation cases']", "//div[contains(@class, 'context-panel')]"] as $region) {
+        foreach (["//section[contains(@class, 'decision-review')]"] as $region) {
             $badges = $xpath->query($region."//span[contains(@class, 'annotation-status')]");
             $this->assertCount(1, $badges);
             $this->assertStringStartsWith($status.' · ', $badges->item(0)->getAttribute('aria-label'));
-            $this->assertSame(str_contains($region, 'nav') ? '' : $status, trim($badges->item(0)->textContent));
+            $this->assertSame($status, trim($badges->item(0)->textContent));
             $this->assertSame('img', $badges->item(0)->getAttribute('role'));
             $this->assertSame(1, $xpath->query('.//svg[@aria-hidden="true"]', $badges->item(0))->length);
         }
         if ($label !== null) {
-            $response->assertSeeText('Human label: '.ucfirst($label));
+            $response->assertSeeText('Saved human label: '.ucfirst($label));
         }
     }
 

@@ -69,7 +69,7 @@ Set an optional Blade view name in `config/toll-troll-annotations.php`:
 'sources_view' => 'annotations.sources',
 ```
 
-The default is `null`, which preserves the existing escaped plain-text blocks and expandable JSON viewer. A configured view replaces **all primary source/state blocks for the selected annotation**, once per review page. It does not replace trusted instructions, policy/references, saved predictions (including assessed rewrites), queue entries, or review controls. It is not rendered on the bridge index or an empty queue.
+The default is `null`, which preserves the escaped plain-text blocks and expandable JSON viewer. A configured view replaces the primary source/state blocks **once per distinct evaluation/input section** on the case page. It does not replace trusted instructions, policy/references, saved predictions (including assessed rewrites), queue entries, or review controls. It is not rendered on the bridge index or an empty queue.
 
 The view receives these explicit variables on SQL and MongoDB:
 
@@ -134,9 +134,9 @@ event(new EvaluationReviewRequested($bridge, $ticketKey, $evaluation));
 // Omit TollTroll::dispatch() to observe decisions without triggering actions.
 ```
 
-Capture stores one case per guard/branch policy, including skipped policies. Reviewers see the exact context, policy, branch, and saved judgments. Capture makes no additional inference calls, queues no jobs, and sends no review notifications. `cross()` itself calls your inference provider.
+Capture stores each guard/branch policy decision, including skipped policies. The case page shows their saved inputs, policies, branches, and evaluation outcome together. Capture makes no additional inference calls, queues no jobs, and sends no review notifications. `cross()` itself calls your inference provider.
 
-Use a stable application key (at most 255 bytes), not a credential or personal identifier. Re-submitting the same evaluation/key is idempotent and preserves labels. A fresh evaluation creates new cases, even for identical input. An evaluation cannot be captured under a different bridge name.
+Use a stable application key (at most 255 bytes), not a credential or personal identifier. Re-submitting the same evaluation/key is idempotent and preserves labels. A fresh evaluation adds a distinct run/input section to that case. An evaluation cannot be captured under a different bridge name.
 
 Redact **before** evaluating so retained text matches what was judged. Capture passing and blocked runs to avoid hiding mistakes. See [Troll Patrol](../examples/README.md#-troll-patrol) for an observation-only example.
 
@@ -157,9 +157,26 @@ event(new AnnotationRequested(
 ));
 ```
 
-This stores a snapshot without inference. Identical bridge/key/context/policy submissions preserve the existing case and label; changed context or policy creates a new pending case.
+This stores a snapshot without inference. Identical bridge/key/context/policy submissions preserve the existing decision and label; changed context or policy adds an unreviewed decision to the case.
 
 Both capture events are synchronous database writes. Dispatch after your application's transaction commits if a rollback should cancel capture. Handle delivery failures in your application; TollTroll does not automatically capture every evaluation.
+
+### Case identity across stages
+
+A case is identified by its group namespace and application key. Without an explicit namespace, the exact dataset name supplies it. Equal keys in unrelated datasets remain separate. To capture several stages of one case, pass the same `caseGroup` and key to each event:
+
+```php
+event(new EvaluationReviewRequested(
+    $stageBridge, $caseKey, $evaluation,
+    caseGroup: 'topics-'.$runId,
+));
+```
+
+`AnnotationRequested` accepts the same named argument. Group namespaces use 1–64 letters, digits, underscores or hyphens. Include tenant/run identity where needed. Every board uses case-level review; grouping metadata does not enable a separate UI mode. A reviewer must pass the existing Gate for **every captured dataset in the group**. Existing policy-ID links open the whole case, and each distinct dataset, evaluation ID, and input retains its own section. `bridge_titles` can also name group namespaces.
+
+Existing dataset-only queue links resolve to their group when the name identifies exactly one group. If a dataset spans several groups, or its name also identifies a different group, the link returns HTTP 409 rather than choosing one. Use a case-specific link or an unambiguous group name instead.
+
+New captures retain TollTroll's guarded result, complete branch roster, allowed branches, and review requirement. These describe the evaluation, not an application action. Older snapshots still show their recorded policy verdicts and branch names, but aggregate predictions say **Not captured**. A missing branch or final outcome cannot be reconstructed reliably from those rows; it requires the original stored Evaluation or new capture data, not guessed labels or repeated inference.
 
 ## Review and export
 
@@ -169,13 +186,13 @@ Choose the **expected policy outcome**, not whether the model was correct:
 - `fail`: it violates the policy. A correct predicted failure should be labeled `fail`.
 - `unknown`: there is insufficient information to decide. This is a reviewed label, not a pending case.
 
-Add an optional note and save explicitly. The queue shows pending, annotated, agreement, disagreement, or non-comparable status. Errors and skipped policies can be labeled but have no comparable prediction. Skipped policies are not run retroactively. Saving preserves the original prediction and records review history; stale forms receive HTTP 409 rather than overwriting another review.
+Add optional policy notes and review each branch, the expected allowed-branch set, and whether TollTroll should require review. Branch labels use pass/fail/unknown; the review requirement uses yes/no/unknown. Confirm an empty allowed set explicitly. These aggregate expectations stay separate from policy labels and recorded predictions. Errors and skipped policies can be labeled but have no comparable prediction.
 
-Saving advances to the next unreviewed case, or stays on the saved case when none remain. You can revisit reviewed cases through the queue.
+Saving writes the case atomically. Partial reviews stay on the case; a fully reviewed case advances to the next unreviewed case, or stays open when none remain. Stale policy or aggregate revisions return HTTP 409 without overwriting reviews. A later capture reopens the case. You can revisit reviewed cases through the queue.
 
-Within each pending/reviewed group, undated cases come first by ID; dated cases follow by creation time, then ID. Navigation does not fill in missing timestamps.
+Within each pending/reviewed group, undated cases come first; dated cases follow by their earliest capture time, then representative ID. Navigation does not fill in missing timestamps. Queue construction reads group-wide identity/status metadata; full input snapshots are loaded only for the visible queue page and selected case.
 
-Export reviewed cases as JSONL, one bridge and exact policy revision at a time. Pending cases are excluded. Exports include context, references, notes, human `expected` labels, and any historical `prediction` snapshot. They are plaintext: store them privately and keep them out of source control.
+Policy JSONL exports remain scoped to one exact bridge and policy revision. Unreviewed policy decisions are excluded. Exports include context, references, notes, human `expected` labels, and the historical `prediction` snapshot; they do not substitute branch or evaluation expectations for policy labels. Aggregate ground truth is stored separately in `CaseReview::expected`. Exports are plaintext: store them privately and keep them out of source control.
 
 Use exports as input for **fresh** benchmark runs, not `--replay`. The benchmark requires matching policy IDs, criteria, and references. Deduplicate related sources before splitting tuning and held-out data. Prediction-linked review can bias labels; use blind capture for independent labeling.
 
@@ -192,7 +209,7 @@ Available on desktop layouts at least 761px wide with a primary mouse or trackpa
 | Next unreviewed case | E | O |
 | Save | Ctrl/Cmd + Enter | Ctrl/Cmd + Enter |
 
-Selecting a label does not save or advance. E/O follow the Next unreviewed link; Q/U follow the Previous case link. Unsaved edits trigger a leave-page warning. Letter shortcuts ignore typing fields; Ctrl/Cmd + Enter also works in the note field. With multiple advice cards, J/K browse advice outside the review form instead. Buttons and links work on touch devices and without JavaScript.
+Focus or click a policy before using its label shortcuts. Selecting a label does not save or advance. E/O follow the Next unreviewed link; Q/U follow Previous case. Unsaved edits trigger a leave-page warning. Letter shortcuts ignore typing fields; Ctrl/Cmd + Enter saves the whole case. With multiple advice cards, J/K browse advice outside the review form instead. Buttons and links work without JavaScript.
 
 ## Annotation advice
 
@@ -252,7 +269,7 @@ All settings below live in `config/toll-troll-annotations.php`:
 
 ## Privacy and retention
 
-Context, policies, predictions, notes, and advice are encrypted with Laravel's application key. Bridge names, application keys, labels, timestamps, and reviewer IDs are plaintext; keep secrets out of identifying fields. Protect exports and backups and retain keys needed to decrypt stored data. Disabling the provider or analysis does not delete records.
+Context, policies, predictions, notes, aggregate expectations, and advice are encrypted with Laravel's application key. Group/bridge names, application keys, policy labels, timestamps, and reviewer IDs are plaintext; keep secrets out of identifying fields. Protect exports and backups and retain keys needed to decrypt stored data. Disabling the provider or analysis does not delete records.
 
 ### Optional age-based pruning
 
@@ -295,6 +312,17 @@ app(Annotation::class)->where('dataset', $bridgeName)
 
 `reviewer_id` identifies the reviewer, not the source-data owner. Stop future captures for deleted accounts; another capture can recreate a snapshot.
 
+Delete the associated aggregate reviews by the same owned case-group/key mapping, including when applying capture retention:
+
+```php
+use Vos\TollTroll\Annotations\CaseReview;
+
+app(CaseReview::class)->where('case_group', $caseGroup)
+    ->whereIn('sample_key', $annotationKeysForAccount)->delete();
+```
+
+This also removes `toll_troll_case_review_history`, through SQL foreign keys or the MongoDB model's transactional cleanup. The model binding selects `MongoDB\CaseReview` on MongoDB. Capture pruning alone does not delete aggregate reviews; include them in your application's retention and erasure process.
+
 Pruning and case deletion do **not** remove advice summaries. Delete analyses for each affected bridge separately:
 
 ```php
@@ -308,3 +336,7 @@ Deleting analyses also deletes their dismissals, through foreign keys on SQL or 
 ## Upgrading an existing installation
 
 Republish package migrations and apply any new ones before capturing cases after an upgrade. On SQL, prediction capture requires `add_prediction_to_toll_troll_annotations`; advice also requires `create_toll_troll_annotation_analyses` and `create_toll_troll_advice_state`. MongoDB uses its own collection/index migration, selected by the default connection when publishing. Existing labels remain valid. Existing `dataset` values are used as bridge names without renaming data or URLs.
+
+The `2026_12_29_000000_add_annotation_cases` migration adds nullable `case_group` metadata, indexes on `(case_group, sample_key)` and `(dataset, sample_key)`, and `toll_troll_case_reviews` / `toll_troll_case_review_history`. Apply it before using the new board. Applications that own their MongoDB migrations must create those collections and unique indexes on `(case_group, sample_key)` and `(case_review_id, version)` respectively. Original annotation IDs, encrypted snapshots, fingerprints, labels, versions, and policy review history remain unchanged.
+
+Historical rows with null/missing `case_group` remain dataset-scoped. To join known stages, explicitly assign their exact owned datasets to a shared `case_group` using a metadata-only update. Use the query builder rather than saving models if timestamps must remain byte-for-byte unchanged. Scope the update using application-owned run/tenant records, not a broad name match. Do not recapture or rerun models to regroup history. Capture rejects attempts to silently move an existing fingerprint to another group. Remove or migrate any existing aggregate reviews separately if changing a group after reviewing it.

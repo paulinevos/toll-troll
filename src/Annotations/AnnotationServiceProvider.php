@@ -14,7 +14,8 @@ class AnnotationServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../../config/toll-troll-annotations.php', 'toll-troll-annotations');
 
-        foreach ([Annotation::class => MongoDB\Annotation::class, AnnotationAnalysis::class => MongoDB\AnnotationAnalysis::class] as $model => $document) {
+        foreach ([Annotation::class => MongoDB\Annotation::class, AnnotationAnalysis::class => MongoDB\AnnotationAnalysis::class,
+            CaseReview::class => MongoDB\CaseReview::class] as $model => $document) {
             $this->app->bind($model, fn ($app) => new ($app['db']->connection()->getDriverName() === 'mongodb' ? $document : $model));
         }
     }
