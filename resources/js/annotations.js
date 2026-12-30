@@ -102,16 +102,28 @@
 
     if (!form) return;
     const draft = document.querySelector('#review-draft');
-    const note = form.elements.note;
+    const policies = [...form.querySelectorAll('.decision-review')];
+    const aggregateControls = [...form.querySelectorAll('[data-review-control]')];
     const labels = {a: 'pass', s: 'fail', d: 'unknown', j: 'pass', k: 'fail', l: 'unknown'};
     const directions = {q: 'prev', e: 'next', u: 'prev', o: 'next'};
     let submitting = false;
+    let activePolicy = null;
 
-    const dirty = () => (form.elements.label.value || '') !== form.dataset.savedLabel
-        || note.value !== form.dataset.savedNote.replace(/\r\n?/g, '\n');
+    const normalize = value => value.replace(/\r\n?/g, '\n');
+    const dirty = () => policies.some(policy => (policy.querySelector('[data-policy-label]:checked')?.value || '') !== policy.dataset.savedLabel
+        || normalize(policy.querySelector('[data-policy-note]').value) !== normalize(policy.dataset.savedNote))
+        || aggregateControls.some(control => control.type === 'checkbox'
+            ? control.checked !== (control.dataset.savedChecked === '1')
+            : control.value !== control.dataset.savedValue);
     const updateDraft = () => { draft.textContent = dirty() ? 'Unsaved changes' : ''; };
     form.addEventListener('input', updateDraft);
     form.addEventListener('change', updateDraft);
+    const activatePolicy = event => {
+        activePolicy = event.target.closest('.decision-review');
+        policies.forEach(policy => policy.classList.toggle('is-active', policy === activePolicy));
+    };
+    document.addEventListener('focusin', activatePolicy);
+    document.addEventListener('click', activatePolicy);
     updateDraft();
     window.addEventListener('beforeunload', event => {
         if (!submitting && dirty()) {
@@ -138,8 +150,9 @@
 
         const key = event.key.toLowerCase();
         if (Object.hasOwn(labels, key)) {
+            if (!activePolicy) return;
             event.preventDefault();
-            const radio = form.querySelector(`input[value="${labels[key]}"]`);
+            const radio = activePolicy.querySelector(`[data-policy-label][value="${labels[key]}"]`);
             radio.focus();
             radio.click();
         } else if (Object.hasOwn(directions, key)) {

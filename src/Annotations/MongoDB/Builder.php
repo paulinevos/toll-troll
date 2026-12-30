@@ -11,9 +11,11 @@ class Builder extends EloquentBuilder
         $connection = $this->getModel()->getConnection();
         $delete = function () use ($connection) {
             $ids = (clone $this)->pluck('id')->all();
-            [$collection, $key] = $this->getModel() instanceof Annotation
-                ? ['toll_troll_annotation_reviews', 'annotation_id']
-                : ['toll_troll_annotation_advice_dismissals', 'analysis_id'];
+            [$collection, $key] = match (true) {
+                $this->getModel() instanceof Annotation => ['toll_troll_annotation_reviews', 'annotation_id'],
+                $this->getModel() instanceof CaseReview => ['toll_troll_case_review_history', 'case_review_id'],
+                default => ['toll_troll_annotation_advice_dismissals', 'analysis_id'],
+            };
             $connection->table($collection)->whereIn($key, $ids)->delete();
 
             // MongoDB ignores delete limits greater than one; constrain deletion to this batch.
